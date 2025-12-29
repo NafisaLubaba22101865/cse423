@@ -72,9 +72,11 @@ class TrainGenerator:
         ]
         train_color = random.choice(colors)
         
-        # Assign to one of three parallel tracks
-        track_offsets = [-6.0, 0.0, 6.0]
+        # Assign to one of three parallel tracks (EXACTLY aligned with lane positions)
+        # Trains must ONLY move inside rail lanes - these are the exact lane X positions
+        track_offsets = [-6.0, 0.0, 6.0]  # Left, Middle, Right lanes
         x_position = random.choice(track_offsets)
+        # Ensure train is exactly aligned with lane (no floating or offset)
         
         train = {
             'id': train_id,
@@ -139,12 +141,12 @@ class TrainGenerator:
         
         glEnd()
 
-    def render_train(self, train, delta_time, lighting_system=None, event_system=None):
+    def render_train(self, train, delta_time, lighting_system=None, event_system=None, speed_multiplier=1.0):
         """Render a complete train with compartments, lighting, and rush hour speed."""
         train_id = train['id']
         
-        # Get train speed (rush hour multiplier from event system)
-        train_speed = self.train_speed
+        # Get train speed (rush hour multiplier from event system + game speed multiplier)
+        train_speed = self.train_speed * speed_multiplier
         if event_system:
             multipliers = event_system.get_rush_hour_multipliers()
             train_speed *= multipliers['train_speed_multiplier']
@@ -153,7 +155,7 @@ class TrainGenerator:
         current_z = self.train_positions[train_id]
         direction = self.train_directions[train_id]
         
-        # Update position based on direction and time (with rush hour speed)
+        # Update position based on direction and time (with rush hour speed + speed multiplier)
         current_z += direction * train_speed * delta_time
         
         # Reverse direction at boundaries
@@ -172,7 +174,8 @@ class TrainGenerator:
         # Render train using transformations
         glPushMatrix()
         
-        # Translate to train position (with x offset for parallel tracks)
+        # Translate to train position (EXACTLY on lane - train['x'] is lane-aligned)
+        # train['x'] is one of: -6.0 (left), 0.0 (middle), 6.0 (right)
         glTranslatef(train['x'], self.train_height / 2.0, current_z)
         
         # Render train body (main compartment) with lighting and graffiti
@@ -313,10 +316,10 @@ class TrainGenerator:
         
         glPopMatrix()
 
-    def render(self, delta_time, lighting_system=None, event_system=None):
+    def render(self, delta_time, lighting_system=None, event_system=None, speed_multiplier=1.0):
         """Render all trains with motion, lighting, and event effects."""
         for train in self.trains:
-            self.render_train(train, delta_time, lighting_system, event_system)
+            self.render_train(train, delta_time, lighting_system, event_system, speed_multiplier)
 
     def update(self, player_x, player_y, player_z):
         """Update train generation based on player position."""

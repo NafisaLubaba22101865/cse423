@@ -24,13 +24,10 @@ class UIRenderer:
         This is a basic implementation - full text rendering would require
         font libraries, but we use simple shapes for visual feedback.
         """
-        # For now, render a simple indicator bar
-        # In a full implementation, would use font rendering
         glPushMatrix()
         glTranslatef(x, y, 0.0)
         glScalef(0.01, 0.01, 0.01)
         
-        # Render simple indicator (small cube)
         glColor3f(1.0, 1.0, 1.0)
         glBegin(GL_QUADS)
         glVertex3f(-1.0, -1.0, 0.0)
@@ -54,10 +51,8 @@ class UIRenderer:
         glMatrixMode(GL_MODELVIEW)
         glLoadIdentity()
         
-        # Render announcement banner at top center
         for i, ann in enumerate(announcements):
-            # Red warning background
-            glColor3f(1.0, 0.0, 0.0)  # Red
+            glColor3f(1.0, 0.0, 0.0)
             glBegin(GL_QUADS)
             y_pos = self.window_height - 60 - (i * 40)
             glVertex3f(self.window_width / 2 - 200, y_pos, 0.0)
@@ -66,8 +61,7 @@ class UIRenderer:
             glVertex3f(self.window_width / 2 - 200, y_pos + 30, 0.0)
             glEnd()
             
-            # Yellow text area (simulated)
-            glColor3f(1.0, 1.0, 0.0)  # Yellow
+            glColor3f(1.0, 1.0, 0.0)
             glBegin(GL_QUADS)
             glVertex3f(self.window_width / 2 - 195, y_pos + 5, 0.0)
             glVertex3f(self.window_width / 2 + 195, y_pos + 5, 0.0)
@@ -80,13 +74,59 @@ class UIRenderer:
         glPopMatrix()
         glMatrixMode(GL_MODELVIEW)
     
-    def render_hud(self, score, distance, lives):
-        """Render HUD elements (simplified - uses console output for text)."""
-        # Note: Full text rendering in OpenGL requires font libraries
-        # For assignment compliance, we'll use console output
-        # and simple visual indicators
+    def render_digit_segment(self, x, y, width, height):
+        glBegin(GL_QUADS)
+        glVertex3f(x, y, 0.0)
+        glVertex3f(x + width, y, 0.0)
+        glVertex3f(x + width, y + height, 0.0)
+        glVertex3f(x, y + height, 0.0)
+        glEnd()
+    
+    def render_digit(self, x, y, digit, scale=1.0):
+        """Render a single digit (0-9) using 7-segment display style."""
+        seg_w = 12.0 * scale  # Segment width
+        seg_h = 3.0 * scale   # Segment height/thickness
+        digit_w = seg_w * 1.5
+        digit_h = seg_w * 2.0
         
-        # Render score indicator (simple visual bar)
+        segments = {
+            0: [0, 1, 2, 3, 4, 5],
+            1: [1, 2],
+            2: [0, 1, 6, 4, 3],
+            3: [0, 1, 2, 3, 6],
+            4: [5, 6, 1, 2],
+            5: [0, 5, 6, 2, 3],
+            6: [0, 5, 4, 3, 2, 6],
+            7: [0, 1, 2],
+            8: [0, 1, 2, 3, 4, 5, 6],
+            9: [0, 1, 2, 3, 5, 6]
+        }
+        
+        active = segments.get(int(digit), [])
+        
+        if 0 in active:
+            self.render_digit_segment(x + seg_w * 0.25, y, seg_w * 0.5, seg_h)
+        if 1 in active:
+            self.render_digit_segment(x + seg_w * 0.75, y + seg_h, seg_h, seg_w * 0.5)
+        if 2 in active:
+            self.render_digit_segment(x + seg_w * 0.75, y + seg_w * 0.75, seg_h, seg_w * 0.5)
+        if 3 in active:
+            self.render_digit_segment(x + seg_w * 0.25, y + seg_w * 1.5, seg_w * 0.5, seg_h)
+        if 4 in active:
+            self.render_digit_segment(x, y + seg_w * 0.75, seg_h, seg_w * 0.5)
+        if 5 in active:
+            self.render_digit_segment(x, y + seg_h, seg_h, seg_w * 0.5)
+        if 6 in active:
+            self.render_digit_segment(x + seg_w * 0.25, y + seg_w * 0.75, seg_w * 0.5, seg_h)
+    
+    def render_number(self, x, y, number, scale=1.0):
+        """Render a number by rendering each digit."""
+        digits = list(str(int(number)))
+        digit_spacing = 20.0 * scale
+        for i, digit_str in enumerate(digits):
+            self.render_digit(x + i * digit_spacing, y, int(digit_str), scale)
+    
+    def render_hud(self, score, distance, lives):
         glPushMatrix()
         glMatrixMode(GL_PROJECTION)
         glPushMatrix()
@@ -95,105 +135,43 @@ class UIRenderer:
         glMatrixMode(GL_MODELVIEW)
         glLoadIdentity()
         
-        # Score bar (top left) - using glVertex3f (allowed function)
-        glColor3f(0.0, 1.0, 0.0)  # Green
-        glBegin(GL_QUADS)
-        bar_width = min(200.0, score / 10.0)  # Scale bar based on score
-        glVertex3f(10, self.window_height - 30, 0.0)
-        glVertex3f(10 + bar_width, self.window_height - 30, 0.0)
-        glVertex3f(10 + bar_width, self.window_height - 10, 0.0)
-        glVertex3f(10, self.window_height - 10, 0.0)
-        glEnd()
+        top_y = self.window_height - 50
+        right_x = self.window_width - 30
         
-        # Distance bar (top center)
-        glColor3f(0.0, 0.0, 1.0)  # Blue
+        glEnable(GL_BLEND)
+        glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA)
+        glColor4f(0.0, 0.0, 0.0, 0.5)
         glBegin(GL_QUADS)
-        dist_bar = min(200.0, distance / 5.0)
-        glVertex3f(self.window_width / 2 - 100, self.window_height - 30, 0.0)
-        glVertex3f(self.window_width / 2 - 100 + dist_bar, self.window_height - 30, 0.0)
-        glVertex3f(self.window_width / 2 - 100 + dist_bar, self.window_height - 10, 0.0)
-        glVertex3f(self.window_width / 2 - 100, self.window_height - 10, 0.0)
+        glVertex3f(right_x - 200, top_y - 80, 0.0)
+        glVertex3f(right_x, top_y - 80, 0.0)
+        glVertex3f(right_x, top_y + 10, 0.0)
+        glVertex3f(right_x - 200, top_y + 10, 0.0)
         glEnd()
+        glDisable(GL_BLEND)
         
-        # Lives indicator (top right, but leave space for logo)
-        glColor3f(1.0, 0.0, 0.0)  # Red
+        glColor3f(1.0, 0.2, 0.2)
+        lives_y = top_y - 10
         for i in range(lives):
+            x = right_x - 50 - i * 28
             glBegin(GL_QUADS)
-            x_pos = self.window_width - 30 - (i * 25)
-            glVertex3f(x_pos, self.window_height - 30, 0.0)
-            glVertex3f(x_pos + 20, self.window_height - 30, 0.0)
-            glVertex3f(x_pos + 20, self.window_height - 10, 0.0)
-            glVertex3f(x_pos, self.window_height - 10, 0.0)
+            glVertex3f(x, lives_y, 0.0)
+            glVertex3f(x + 18, lives_y, 0.0)
+            glVertex3f(x + 18, lives_y + 18, 0.0)
+            glVertex3f(x, lives_y + 18, 0.0)
             glEnd()
         
-        # Restore matrices properly
-        glPopMatrix()  # Pop MODELVIEW
+        glColor3f(1.0, 1.0, 1.0)
+        self.render_number(right_x - 180, lives_y, lives, 1.0)
+        
+        glColor3f(1.0, 1.0, 0.9)
+        self.render_number(right_x - 180, top_y - 50, score, 1.0)
+        
+        glPopMatrix()
         glMatrixMode(GL_PROJECTION)
-        glPopMatrix()  # Pop PROJECTION
-        glMatrixMode(GL_MODELVIEW)
-    
-    def render_game_logo(self):
-        """Render graffiti-inspired yellow and orange game logo at top right."""
-        glPushMatrix()
-        glMatrixMode(GL_PROJECTION)
-        glPushMatrix()
-        glLoadIdentity()
-        glOrtho(0, self.window_width, 0, self.window_height, -1, 1)
-        glMatrixMode(GL_MODELVIEW)
-        glLoadIdentity()
-        
-        # Logo position (top right)
-        logo_x = self.window_width - 180
-        logo_y = self.window_height - 80
-        logo_width = 160
-        logo_height = 60
-        
-        # Graffiti-style background (yellow and orange)
-        # Yellow base
-        glColor3f(1.0, 0.9, 0.1)  # Bright yellow
-        glBegin(GL_QUADS)
-        glVertex3f(logo_x, logo_y, 0.0)
-        glVertex3f(logo_x + logo_width, logo_y, 0.0)
-        glVertex3f(logo_x + logo_width, logo_y + logo_height, 0.0)
-        glVertex3f(logo_x, logo_y + logo_height, 0.0)
-        glEnd()
-        
-        # Orange accent stripe
-        glColor3f(1.0, 0.6, 0.1)  # Bright orange
-        glBegin(GL_QUADS)
-        glVertex3f(logo_x + 10, logo_y + 10, 0.0)
-        glVertex3f(logo_x + logo_width - 10, logo_y + 10, 0.0)
-        glVertex3f(logo_x + logo_width - 10, logo_y + 25, 0.0)
-        glVertex3f(logo_x + 10, logo_y + 25, 0.0)
-        glEnd()
-        
-        # Orange accent stripe (bottom)
-        glBegin(GL_QUADS)
-        glVertex3f(logo_x + 10, logo_y + 35, 0.0)
-        glVertex3f(logo_x + logo_width - 10, logo_y + 35, 0.0)
-        glVertex3f(logo_x + logo_width - 10, logo_y + 50, 0.0)
-        glVertex3f(logo_x + 10, logo_y + 50, 0.0)
-        glEnd()
-        
-        # Graffiti-style border (dark outline)
-        glColor3f(0.1, 0.1, 0.1)  # Dark outline
-        glLineWidth(2.0)
-        glBegin(GL_LINE_LOOP)
-        glVertex3f(logo_x, logo_y, 0.0)
-        glVertex3f(logo_x + logo_width, logo_y, 0.0)
-        glVertex3f(logo_x + logo_width, logo_y + logo_height, 0.0)
-        glVertex3f(logo_x, logo_y + logo_height, 0.0)
-        glEnd()
-        
-        # Restore matrices properly
-        glPopMatrix()  # Pop MODELVIEW
-        glMatrixMode(GL_PROJECTION)
-        glPopMatrix()  # Pop PROJECTION
+        glPopMatrix()
         glMatrixMode(GL_MODELVIEW)
     
     def render_game_over(self, final_score, high_score):
-        """Render game over screen."""
-        # Render semi-transparent overlay
         glPushMatrix()
         glMatrixMode(GL_PROJECTION)
         glPushMatrix()
@@ -202,8 +180,7 @@ class UIRenderer:
         glMatrixMode(GL_MODELVIEW)
         glLoadIdentity()
         
-        # Dark overlay - using glVertex3f (allowed function)
-        glColor3f(0.0, 0.0, 0.0)  # Black (no transparency in immediate mode)
+        glColor3f(0.0, 0.0, 0.0)
         glBegin(GL_QUADS)
         glVertex3f(0, 0, 0.0)
         glVertex3f(self.window_width, 0, 0.0)
@@ -211,22 +188,19 @@ class UIRenderer:
         glVertex3f(0, self.window_height, 0.0)
         glEnd()
         
-        # Game over indicator (center)
-        glColor3f(1.0, 0.0, 0.0)  # Red
-        center_x = self.window_width / 2
-        center_y = self.window_height / 2
-        
-        # Large indicator
-        glBegin(GL_QUADS)
+        glColor3f(1.0, 0.0, 0.0)
+        cx = self.window_width / 2
+        cy = self.window_height / 2
         size = 50.0
-        glVertex3f(center_x - size, center_y - size, 0.0)
-        glVertex3f(center_x + size, center_y - size, 0.0)
-        glVertex3f(center_x + size, center_y + size, 0.0)
-        glVertex3f(center_x - size, center_y + size, 0.0)
+        
+        glBegin(GL_QUADS)
+        glVertex3f(cx - size, cy - size, 0.0)
+        glVertex3f(cx + size, cy - size, 0.0)
+        glVertex3f(cx + size, cy + size, 0.0)
+        glVertex3f(cx - size, cy + size, 0.0)
         glEnd()
         
         glPopMatrix()
         glMatrixMode(GL_PROJECTION)
         glPopMatrix()
         glMatrixMode(GL_MODELVIEW)
-

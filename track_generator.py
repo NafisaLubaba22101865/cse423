@@ -253,9 +253,9 @@ class TrackGenerator:
             self.render_cube(1.0, 1.0, 1.0)
             glPopMatrix()
         
-        # Left rail - with metallic shine
-        rail_base_color = (0.4, 0.4, 0.45)  # Darker gray for rail base
-        rail_shine_color = (0.7, 0.75, 0.8)  # Bright metallic shine on top
+        # Left rail - YELLOW color as requested
+        rail_base_color = (0.9, 0.85, 0.1)  # Yellow for rail base
+        rail_shine_color = (1.0, 0.95, 0.2)  # Bright yellow shine on top
         
         if event_system:
             rail_base_color = event_system.get_color_modifier(rail_base_color, z_pos)

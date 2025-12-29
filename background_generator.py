@@ -104,9 +104,7 @@ class BackgroundGenerator:
         for i in range(15):
             self.generate_bush_pair()
         
-        # Generate initial streetlights
-        for i in range(8):
-            self.generate_streetlight_pair()
+        # Streetlights removed as requested - no longer generated
         
         # Generate initial sidewalks
         for i in range(5):
@@ -1215,9 +1213,7 @@ class BackgroundGenerator:
         for bush in self.bushes:
             self.render_bush(bush, lighting_system, event_system)
         
-        # Render streetlights/roadlights
-        for light in self.streetlights:
-            self.render_streetlight(light, lighting_system, event_system)
+        # Streetlights removed as requested - no longer rendered
         
         # Render sidewalks
         for sidewalk in self.sidewalks:
@@ -1281,6 +1277,8 @@ class BackgroundGenerator:
         if player_z > self.last_sidewalk_position - 20.0:
             self.generate_sidewalk_segments()
             self.remove_old_sidewalks(player_z)
+        
+        # Streetlights removed as requested - no longer updated or generated
         
         # Update low walls/barriers
         if player_z > self.last_wall_position - 20.0:

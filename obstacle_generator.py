@@ -282,7 +282,7 @@ class ObstacleGenerator:
         
         glPopMatrix()
 
-    def render_dynamic_obstacle(self, obstacle, delta_time, lighting_system=None, event_system=None):
+    def render_dynamic_obstacle(self, obstacle, delta_time, lighting_system=None, event_system=None, speed_multiplier=1.0):
         """Render a dynamic obstacle with motion applied, lighting, and power cut zones."""
         glPushMatrix()
         
@@ -314,8 +314,8 @@ class ObstacleGenerator:
             obstacle_id = obstacle['id']
             current_offset = self.sliding_block_positions[obstacle_id]
             
-            # Update offset based on direction and time
-            current_offset += obstacle['direction'] * self.slide_speed * delta_time
+            # Update offset based on direction and time (with speed multiplier)
+            current_offset += obstacle['direction'] * self.slide_speed * speed_multiplier * delta_time
             
             # Reverse direction if at limits
             if current_offset >= self.slide_range:
@@ -341,8 +341,8 @@ class ObstacleGenerator:
             obstacle_id = obstacle['id']
             current_angle = self.rotating_barrier_angles[obstacle_id]
             
-            # Update angle based on time
-            current_angle += self.rotation_speed * delta_time
+            # Update angle based on time (with speed multiplier)
+            current_angle += self.rotation_speed * speed_multiplier * delta_time
             if current_angle >= 360.0:
                 current_angle -= 360.0
             
@@ -366,15 +366,15 @@ class ObstacleGenerator:
         
         glPopMatrix()
 
-    def render(self, delta_time, lighting_system=None, event_system=None):
+    def render(self, delta_time, lighting_system=None, event_system=None, speed_multiplier=1.0):
         """Render all obstacles (static and dynamic) with lighting and event effects."""
         # Render static obstacles
         for obstacle in self.static_obstacles:
             self.render_static_obstacle(obstacle, lighting_system, event_system)
         
-        # Render dynamic obstacles (with motion)
+        # Render dynamic obstacles (with motion and speed multiplier)
         for obstacle in self.dynamic_obstacles:
-            self.render_dynamic_obstacle(obstacle, delta_time, lighting_system, event_system)
+            self.render_dynamic_obstacle(obstacle, delta_time, lighting_system, event_system, speed_multiplier)
 
     def update(self, player_x, player_y, player_z, event_system=None):
         """Update obstacle generation based on player position."""

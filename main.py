@@ -27,6 +27,8 @@ from lighting_system import LightingSystem
 from event_system import EventSystem
 from render_crowd import render_crowd_elements
 from graffiti_effects import GraffitiEffects
+from character_system import CharacterSystem
+from character_menu import CharacterMenu
 
 # Window dimensions
 WINDOW_WIDTH = 1280
@@ -40,16 +42,9 @@ camera_angle_x = 0.0
 camera_angle_y = 0.0
 
 # Player position (for environment generation)
-player_x = 0.0  # Current X position (can be -6.0, 0.0, or 6.0 for three lanes)
-player_y = 1.0
+# Note: player_x and player_y are now managed by the Player class
 player_z = 0.0
 player_speed = 10.0  # Forward speed (always positive - forward-only)
-
-# Lane-switching system (three parallel tracks)
-LANE_POSITIONS = [-6.0, 0.0, 6.0]  # Left, Middle, Right lane positions (matches track offsets)
-current_lane = 1  # 0 = left, 1 = middle, 2 = right
-lane_switch_speed = 15.0  # Speed for smooth lane transitions
-target_lane_x = 0.0  # Target X position for current lane
 
 # Timing
 delta_time = 0.0
@@ -70,6 +65,8 @@ game_manager = None
 ui_renderer = None
 lighting_system = None
 event_system = None
+character_system = None
+character_menu = None
 
 def setup_projection():
     """
@@ -94,16 +91,26 @@ def setup_camera():
     glLoadIdentity()
     
     # Camera follows player from behind, looking forward
-    # Player is at (player_x, player_y, player_z)
-    # Camera positioned behind player, looking ahead
-    eye_x = player_x + camera_x
-    eye_y = player_y + camera_y
-    eye_z = player_z + camera_z  # Camera follows player Z position (behind player)
-    
-    # Look ahead of player (forward direction - tracks come from in front)
-    center_x = player_x
-    center_y = player_y
-    center_z = player_z - 10.0  # Look ahead (negative Z is forward - tracks come from front)
+    # Character runs away from camera (forward = positive Z direction)
+    # Player position is managed by Player class (player.x, player.y, player.z)
+    if player:
+        # Camera is BEHIND player (negative Z offset from player position)
+        eye_x = player.x + camera_x
+        eye_y = player.y + camera_y
+        eye_z = player.z - camera_z  # Camera behind player (subtract for behind)
+        
+        # Look AHEAD of player (forward direction - positive Z)
+        center_x = player.x + camera_x
+        center_y = player.y
+        center_z = player.z + 10.0  # Look ahead (positive Z is forward - player runs away from camera)
+    else:
+        # Fallback if player not initialized
+        eye_x = camera_x
+        eye_y = camera_y
+        eye_z = camera_z
+        center_x = camera_x
+        center_y = 0.0
+        center_z = -10.0
     
     up_x = 0.0
     up_y = 1.0
@@ -113,8 +120,8 @@ def setup_camera():
     gluLookAt(eye_x, eye_y, eye_z, center_x, center_y, center_z, up_x, up_y, up_z)
 
 def process_input(window):
-    global camera_x, camera_z, player_x
-    global game_manager
+    global camera_x, camera_z
+    global game_manager, player, delta_time
     
     if glfw.get_key(window, glfw.KEY_ESCAPE) == glfw.PRESS:
         glfw.set_window_should_close(window, True)
@@ -123,10 +130,20 @@ def process_input(window):
     if glfw.get_key(window, glfw.KEY_R) == glfw.PRESS and game_manager and game_manager.game_over:
         game_manager.reset_game()
         # Reset player position
-        global player_x, player_y, player_z
-        player_x = 0.0
-        player_y = 1.0
+        global player_z
         player_z = 0.0
+        # Reset player state
+        if player:
+            player.x = 0.0
+            player.y = 1.0
+            player.z = 0.0
+            player.current_lane = 1
+            player.target_lane_x = 0.0
+            player.is_jumping = False
+            player.is_grounded = True
+            player.is_sliding = False
+            player.animation_state = 0  # ANIMATION_RUNNING
+            player.jump_velocity = 0.0
         # Reset all generators
         global track_generator, platform_generator, background_generator
         global obstacle_generator, train_generator, hazard_generator, collectible_generator
@@ -165,34 +182,39 @@ def process_input(window):
     if glfw.get_key(window, glfw.KEY_D) == glfw.PRESS:
         camera_x += move_speed
 
-    # Player lane-switching (left/right between three parallel tracks) - only if game not over
-    # FORWARD-ONLY: Player can only switch lanes, never move backward
-    if game_manager and not game_manager.game_over:
-        global current_lane, target_lane_x
+    # Player input handling (lane switching, jumping, sliding) - only if game not over
+    if game_manager and not game_manager.game_over and player:
+        # Get input state
+        left_key = glfw.get_key(window, glfw.KEY_LEFT) == glfw.PRESS
+        right_key = glfw.get_key(window, glfw.KEY_RIGHT) == glfw.PRESS
+        jump_key = glfw.get_key(window, glfw.KEY_SPACE) == glfw.PRESS
+        slide_key = glfw.get_key(window, glfw.KEY_S) == glfw.PRESS or glfw.get_key(window, glfw.KEY_DOWN) == glfw.PRESS
         
-        # Check for lane switch input (discrete lane switching)
-        if glfw.get_key(window, glfw.KEY_LEFT) == glfw.PRESS:
-            # Switch to left lane (if not already on leftmost lane)
-            if current_lane > 0:
-                current_lane -= 1
-                target_lane_x = LANE_POSITIONS[current_lane]
-        if glfw.get_key(window, glfw.KEY_RIGHT) == glfw.PRESS:
-            # Switch to right lane (if not already on rightmost lane)
-            if current_lane < len(LANE_POSITIONS) - 1:
-                current_lane += 1
-                target_lane_x = LANE_POSITIONS[current_lane]
-        
-        # Smooth lane transition (interpolate to target lane position)
-        if abs(player_x - target_lane_x) > 0.1:
-            # Move toward target lane smoothly
-            direction = 1.0 if target_lane_x > player_x else -1.0
-            move_distance = lane_switch_speed * delta_time
-            if abs(target_lane_x - player_x) < move_distance:
-                player_x = target_lane_x  # Snap to lane if close enough
-            else:
-                player_x += direction * move_distance
+        # Cheat mode toggle (C key)
+        if glfw.get_key(window, glfw.KEY_C) == glfw.PRESS:
+            # Simple toggle - only trigger on key press (not hold)
+            if not hasattr(process_input, 'cheat_key_pressed'):
+                process_input.cheat_key_pressed = False
+            if not process_input.cheat_key_pressed:
+                cheat_state = game_manager.toggle_cheat_mode()
+                print(f"Cheat Mode: {'ON' if cheat_state else 'OFF'}")
+                process_input.cheat_key_pressed = True
         else:
-            player_x = target_lane_x  # Ensure player is exactly on lane
+            process_input.cheat_key_pressed = False
+        
+        # Character menu toggle (M key)
+        global character_menu
+        if glfw.get_key(window, glfw.KEY_M) == glfw.PRESS:
+            if not hasattr(process_input, 'menu_key_pressed'):
+                process_input.menu_key_pressed = False
+            if not process_input.menu_key_pressed and character_menu:
+                character_menu.toggle()
+                process_input.menu_key_pressed = True
+        else:
+            process_input.menu_key_pressed = False
+        
+        # Handle player input
+        player.handle_input(left_key, right_key, jump_key, slide_key)
 
 def framebuffer_size_callback(window, width, height):
     """
@@ -233,10 +255,10 @@ first_mouse = True
 
 def main():
     global delta_time, last_frame
-    global player_z, player_x, player_y
+    global player_z
     global track_generator, platform_generator, background_generator, obstacle_generator
     global train_generator, hazard_generator, collectible_generator
-    global player, game_manager, ui_renderer, lighting_system, event_system, graffiti_effects
+    global player, game_manager, ui_renderer, lighting_system, event_system, graffiti_effects, character_system, character_menu
     
     # Initialize GLFW
     if not glfw.init():
@@ -353,10 +375,15 @@ def main():
     # Initialize game systems
     player = Player()
     game_manager = GameManager()
+    character_system = CharacterSystem()
+    character_menu = CharacterMenu(WINDOW_WIDTH, WINDOW_HEIGHT)
     ui_renderer = UIRenderer(WINDOW_WIDTH, WINDOW_HEIGHT)
     lighting_system = LightingSystem()
     event_system = EventSystem()
     graffiti_effects = GraffitiEffects()
+    
+    # Initialize player appearance from character system
+    player.update_appearance(character_system.get_character_colors())
     
     # Initialize environment generators
     track_generator = TrackGenerator()
@@ -388,18 +415,27 @@ def main():
 
         # Update game state (only if not game over)
         if not game_manager.game_over:
-            # Update player position (forward movement)
+            # Update player (forward movement, physics, animations)
             player_z += player_speed * delta_time
-            player.update_position(player_x, player_y, player_z)
+            player.update(delta_time, game_over=False)  # Update player physics and animations
+            player.update_position(0, 0, player_z)  # Update Z position (x, y managed internally)
             
-            # Update game manager
+            # Get current player position for environment updates
+            player_x = player.x
+            player_y = player.y
+            
+            # Update game manager (time tracking for speed scaling)
             game_manager.update_distance(player_z)
+            current_time = glfw.get_time()
+            game_manager.update_time(current_time)
+            
+            # Get speed multiplier for obstacles and trains
+            speed_multiplier = game_manager.get_speed_multiplier()
             
             # Update lighting system
             lighting_system.update(delta_time, player_z)
             
             # Update event system (uses Python variables: player_z, current_time)
-            current_time = glfw.get_time()
             event_system.update(player_z, current_time)
             
             # Update environment generators (with event system)
@@ -416,28 +452,44 @@ def main():
             collected = collectible_generator.check_collision(player_bounds)
             for item in collected:
                 game_manager.update_score(item['value'])
+                game_manager.add_coin()  # Track coins for unlocks
+                
+                # Check unlocks based on coins and distance
+                if character_system:
+                    character_system.check_unlocks(
+                        game_manager.total_coins_collected,
+                        game_manager.distance
+                    )
+                    # Update player appearance if character system has changes
+                    player.update_appearance(character_system.get_character_colors())
             
             # Check obstacle collisions (only if player has moved forward a bit)
             if player_z > 5.0:  # Start collision detection after player moves forward
                 for obstacle in obstacle_generator.static_obstacles:
                     if game_manager.check_collision_with_obstacle(player_bounds, obstacle, obstacle_generator):
-                        game_manager.handle_collision()
-                        if game_manager.game_over:
+                        player.trigger_collision()  # Trigger collision animation
+                        collision_handled = game_manager.handle_collision()
+                        # Only trigger game over if collision was actually handled (not in cheat mode)
+                        if collision_handled and game_manager.game_over:
                             print(game_manager.get_game_over_text())
                         break
                 
                 for obstacle in obstacle_generator.dynamic_obstacles:
                     if game_manager.check_collision_with_obstacle(player_bounds, obstacle, obstacle_generator):
-                        game_manager.handle_collision()
-                        if game_manager.game_over:
+                        player.trigger_collision()  # Trigger collision animation
+                        collision_handled = game_manager.handle_collision()
+                        # Only trigger game over if collision was actually handled (not in cheat mode)
+                        if collision_handled and game_manager.game_over:
                             print(game_manager.get_game_over_text())
                         break
                 
                 # Check train collisions
                 for train in train_generator.trains:
                     if game_manager.check_collision_with_train(player_bounds, train, train_generator):
-                        game_manager.handle_collision()
-                        if game_manager.game_over:
+                        player.trigger_collision()  # Trigger collision animation
+                        collision_handled = game_manager.handle_collision()
+                        # Only trigger game over if collision was actually handled (not in cheat mode)
+                        if collision_handled and game_manager.game_over:
                             print(game_manager.get_game_over_text())
                         break
 
@@ -456,11 +508,16 @@ def main():
         setup_camera()
 
         # Render environment using ONLY allowed functions with lighting and events
+        # Get speed multiplier for rendering (if game is active)
+        render_speed_multiplier = 1.0
+        if game_manager and not game_manager.game_over:
+            render_speed_multiplier = game_manager.get_speed_multiplier()
+        
         track_generator.render(lighting_system, event_system)  # Pass event system for power cut zones
         platform_generator.render(lighting_system)
         background_generator.render(lighting_system, event_system)  # Pass event system for power cut zones
-        obstacle_generator.render(delta_time, lighting_system, event_system)  # Pass event system
-        train_generator.render(delta_time, lighting_system, event_system)  # Pass event system
+        obstacle_generator.render(delta_time, lighting_system, event_system, render_speed_multiplier)  # Pass event system and speed multiplier
+        train_generator.render(delta_time, lighting_system, event_system, render_speed_multiplier)  # Pass event system and speed multiplier
         hazard_generator.render(delta_time, lighting_system)  # Pass lighting for color effects
         collectible_generator.render(delta_time, lighting_system)  # Pass lighting for color effects
         
@@ -483,6 +540,10 @@ def main():
         
         if game_manager.game_over:
             ui_renderer.render_game_over(game_manager.score, game_manager.high_score)
+        
+        # Render character menu (if open)
+        if character_menu:
+            character_menu.render(character_system)
 
         # Swap buffers and poll events
         glfw.swap_buffers(window)
